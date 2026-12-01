@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CBT Exam Guard Pro - Pemrograman Web</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body, html {
+      font-family: 'Inter', sans-serif;
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .admin-selectable {
+      -webkit-user-select: text;
+      -moz-user-select: text;
+      -ms-user-select: text;
+      user-select: text;
+    }
+
+    @media print {
+      body:not(.admin-printing) * { visibility: hidden !important; }
+      body:not(.admin-printing)::before {
+        content: "DILARANG MENCETAK ATAU MEMOTRET SOAL UJIAN!";
+        visibility: visible;
+        font-size: 24px;
+        font-weight: bold;
+        color: red;
+        text-align: center;
+        display: block;
+        margin-top: 50px;
+      }
+    }
+
+    .watermark-bg {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(15, 23, 42, 0.015),
+        rgba(15, 23, 42, 0.015) 110px,
+        rgba(37, 99, 235, 0.03) 110px,
+        rgba(37, 99, 235, 0.03) 220px
+      );
+    }
+
+    @keyframes pulse-red {
+      0%, 100% { opacity: 0.96; }
+      50% { opacity: 1; }
+    }
+    .security-overlay { animation: pulse-red 1.6s infinite; }
+
+    .question-watermark-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      overflow: hidden;
+    }
+
+    .moving-watermark {
+      position: absolute;
+      font-weight: 900;
+      font-size: 1.15rem;
+      color: rgba(220, 38, 38, 0.14);
+      white-space: nowrap;
+      transform: rotate(-12deg);
+      transition: top 0.9s ease-in-out, left 0.9s ease-in-out;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      user-select: none;
+    }
+
+    .camera-blind-active {
+      filter: blur(25px) brightness(0.2) !important;
+      transition: filter 0.2s ease;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col antialiased watermark-bg">
+
+  <!-- TOAST NOTIFIKASI -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden max-w-sm w-full bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-3 transition-all">
+    <i id="toastIcon" data-lucide="info" class="w-5 h-5 text-blue-400 flex-shrink-0"></i>
+    <p id="toastMessage" class="text-xs font-medium flex-grow"></p>
+    <button type="button" onclick="hideToast()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+      <i data-lucide="x" class="w-4 h-4"></i>
+    </button>
+  </div>
+
+  <!-- SECURITY OVERLAY MODAL -->
+  <div id="securityScreen" class="fixed inset-0 bg-slate-950/95 z-50 hidden flex-col items-center justify-center p-6 text-center text-white security-overlay backdrop-blur-md">
+    <div class="bg-red-950/60 p-8 rounded-2xl border border-red-500/40 max-w-md w-full shadow-2xl">
+      <div class="w-16 h-16 bg-red-600/20 text-red-400 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-500/40">
+        <i data-lucide="shield-alert" class="w-10 h-10"></i>
+      </div>
+      <h2 class="text-2xl font-bold text-red-400 mb-2">PELANGGARAN DETEKSI!</h2>
+      <p id="securityReason" class="text-slate-200 text-sm mb-6 leading-relaxed">Terdeteksi upaya pindah layar, keluar layar penuh, atau pintasan terlarang selama ujian.</p>
+      <div class="bg-red-950/80 rounded-xl p-4 mb-6 border border-red-800/60">
+        <p class="text-xs text-red-300 uppercase tracking-wider font-semibold mb-1">Sisa Kesempatan (Strike)</p>
+        <span id="strikeCounter" class="text-3xl font-extrabold text-red-400">3 / 3</span>
+      </div>
+      <button type="button" onclick="resumeExam()" class="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2">
+        <i data-lucide="refresh-cw" class="w-5 h-5"></i>
+        Kembali ke Ujian &amp; Fullscreen
+      </button>
+    </div>
+  </div>
+
+  <!-- CONTAINER UTAMA -->
+  <div id="app" class="flex-grow flex flex-col">
+
+    <!-- TOP NAV -->
+    <nav id="roleNav" class="bg-slate-900 text-white px-4 sm:px-6 py-3 flex justify-between items-center text-xs shadow-md sticky top-0 z-30">
+      <div class="flex items-center gap-2.5 font-bold tracking-wide">
+        <div class="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center">
+          <i data-lucide="shield" class="w-4 h-4 text-blue-400"></i>
+        </div>
+        <span>CBT EXAM GUARD PRO</span>
+      </div>
+      <div class="flex items-center gap-1 bg-slate-800 p-1 rounded-xl border border-slate-700">
+        <button type="button" id="btnRoleStudent" onclick="switchRole('student')" class="px-3 py-1.5 rounded-lg font-semibold transition bg-blue-600 text-white shadow">
+          Portal Siswa
+        </button>
+        <button type="button" id="btnRoleAdmin" onclick="switchRole('admin')" class="px-3 py-1.5 rounded-lg font-semibold transition text-slate-300 hover:text-white">
+          Portal Admin
+        </button>
+      </div>
+    </nav>
+
+    <!-- LOGIN SISWA -->
+    <section id="loginSection" class="flex-grow flex items-center justify-center p-4 sm:p-6">
+      <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-xl max-w-md w-full border border-slate-200">
+        <div class="text-center mb-6">
+          <div class="w-14 h-14 bg-blue-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-md shadow-blue-500/25">
+            <i data-lucide="graduation-cap" class="w-8 h-8"></i>
+          </div>
+          <h1 class="text-2xl font-bold text-slate-800">Login Peserta Ujian</h1>
+          <p class="text-xs text-slate-500 mt-1">Pemrograman Web (50 Soal - 30 Menit)</p>
+        </div>
+
+        <div class="bg-red-50 border border-red-200 rounded-xl p-3.5 mb-5 text-xs text-red-900 flex items-start gap-2.5">
+          <i data-lucide="camera-off" class="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5"></i>
+          <div class="leading-relaxed">
+            <span class="font-bold block mb-1 text-red-700">ATURAN KEAMANAN UJIAN:</span>
+            &bull; Layar menampilkan <strong>Watermark Bergerak Identitas Siswa</strong> untuk penandaan layar.<br>
+            &bull; Hindari klik kanan, salin-tempel, pindah tab, atau keluar mode layar penuh.<br>
+            &bull; Batas pelanggaran: <strong>3x Peringatan (Strike)</strong> — ujian dikumpulkan otomatis jika habis.
+          </div>
+        </div>
+
+        <form id="loginForm" onsubmit="handleStartExam(event)" class="space-y-4">
+          <div>
+            <label for="studentName" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Nama Peserta</label>
+            <input type="text" id="studentName" required placeholder="Contoh: Budi Santoso" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition">
+          </div>
+          <div>
+            <label for="studentId" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Nomor Ujian / NISN</label>
+            <input type="text" id="studentId" required placeholder="Contoh: 20261099" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm transition">
+          </div>
+          <div>
+            <label for="examSubject" class="block text-xs font-semibold uppercase text-slate-600 mb-1">Mata Pelajaran</label>
+            <select id="examSubject" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white transition">
+              <option value="Pemrograman Web" selected>Pemrograman Web</option>
+              <option value="Pemrograman Perangkat Bergerak">Pemrograman Perangkat Bergerak</option>
+              <option value="Pemrograman Teks Grafis">Pemrograman Teks Grafis</option>
+              <option value="Koding dan Kecerdasan Artifisial">Koding dan Kecerdasan Artifisial</option>
+            </select>
+          </div>
+          <div>
+            <label for="examToken" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+              Token Ujian (Token: <span class="text-blue-600 font-bold">CBT2026</span>)
+            </label>
+            <input type="text" id="examToken" required value="CBT2026" placeholder="Masukkan Token" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 outline-none text-sm font-mono uppercase transition">
+          </div>
+
+          <div id="loginError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl text-center font-medium"></div>
+
+          <button type="submit" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-600/30 transition active:scale-95 flex items-center justify-center gap-2 mt-2">
+            <i data-lucide="play-circle" class="w-5 h-5"></i>
+            Mulai Ujian Sekarang
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- LOGIN ADMIN SECTION -->
+    <section id="adminLoginSection" class="hidden flex-grow flex items-center justify-center p-4 sm:p-6">
+      <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-xl max-w-md w-full border border-slate-200">
+        <div class="text-center mb-6">
+          <div class="w-14 h-14 bg-slate-900 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-md">
+            <i data-lucide="user-cog" class="w-8 h-8"></i>
+          </div>
+          <h1 class="text-2xl font-bold text-slate-800">Login Administrator</h1>
+          <p class="text-xs text-slate-500 mt-1">Portal Pengawasan &amp; Rekap Hasil Ujian</p>
+        </div>
+
+        <form id="adminLoginForm" onsubmit="handleAdminLogin(event)" class="space-y-4">
+          <div>
+            <label for="adminPassword" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+              Password Admin (Default: <span class="text-slate-900 font-bold">admin123</span>)
+            </label>
+            <input type="password" id="adminPassword" required placeholder="Masukkan Password Admin" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-slate-800 outline-none text-sm transition">
+          </div>
+          <div id="adminLoginError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 p-2.5 rounded-xl text-center font-medium"></div>
+
+          <button type="submit" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2">
+            <i data-lucide="log-in" class="w-5 h-5"></i>
+            Masuk ke Portal Admin
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- DASHBOARD ADMIN -->
+    <section id="adminDashboardSection" class="hidden flex-grow p-4 sm:p-6 max-w-7xl mx-auto w-full flex-col space-y-6 admin-selectable">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="layout-dashboard" class="w-6 h-6 text-blue-600"></i>
+            Dashboard Pengawasan &amp; Rekap Nilai
+          </h1>
+          <p class="text-xs text-slate-500 mt-1">Pantau nilai peserta, statistik ujian, dan catatan pelanggaran secara real-time.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="exportToCSV()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="download" class="w-4 h-4"></i> Ekspor CSV
+          </button>
+          <button type="button" onclick="printReport()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="printer" class="w-4 h-4"></i> Cetak Laporan
+          </button>
+          <button type="button" onclick="clearAllData()" class="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-4 h-4"></i> Reset Data
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center flex-shrink-0">
+            <i data-lucide="users" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 font-medium block">Total Peserta Ujian</span>
+            <span id="statTotalStudents" class="text-2xl font-bold text-slate-800">0</span>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center flex-shrink-0">
+            <i data-lucide="calculator" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 font-medium block">Rata-Rata Nilai</span>
+            <span id="statAvgScore" class="text-2xl font-bold text-slate-800">0</span>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0">
+            <i data-lucide="trending-up" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 font-medium block">Nilai Tertinggi</span>
+            <span id="statHighestScore" class="text-2xl font-bold text-slate-800">0</span>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center flex-shrink-0">
+            <i data-lucide="trending-down" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <span class="text-xs text-slate-500 font-medium block">Nilai Terendah</span>
+            <span id="statLowestScore" class="text-2xl font-bold text-slate-800">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="printArea" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50">
+          <div class="relative w-full sm:w-80 no-print">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            <input type="text" id="searchStudent" oninput="filterAdminTable()" placeholder="Cari Nama, NISN, atau Mapel..." class="w-full pl-9 pr-4 py-2 bg-white rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 outline-none">
+          </div>
+          <div class="text-xs text-slate-500 font-medium">
+            Menampilkan <span id="recordCount" class="font-bold text-slate-800">0</span> hasil ujian
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 text-xs uppercase font-bold border-b border-slate-200">
+                <th class="p-4">Peserta</th>
+                <th class="p-4">Mata Pelajaran</th>
+                <th class="p-4 text-center">Benar / Salah</th>
+                <th class="p-4 text-center">Nilai Akhir</th>
+                <th class="p-4">Pelanggaran (Strike)</th>
+                <th class="p-4">Waktu Selesai</th>
+                <th class="p-4 text-center no-print">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="adminResultTableBody" class="divide-y divide-slate-200 text-xs text-slate-700 font-medium"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- AREA UJIAN SISWA -->
+    <section id="examSection" class="hidden flex-grow flex-col">
+      <header class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="bg-blue-100 text-blue-700 px-2.5 py-1.5 rounded-lg font-bold text-xs uppercase tracking-wide flex-shrink-0">CBT Online</div>
+          <div class="truncate">
+            <h2 id="dispStudentName" class="font-bold text-slate-800 text-sm leading-tight truncate">Nama Peserta</h2>
+            <p id="dispStudentSubj" class="text-xs text-slate-500 truncate">Mata Pelajaran: -</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-4 flex-shrink-0">
+          <div class="flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 px-3 py-1.5 rounded-xl font-mono text-sm font-bold shadow-inner">
+            <i data-lucide="clock" class="w-4 h-4 animate-pulse"></i>
+            <span id="timerDisplay">30:00</span>
+          </div>
+          <button type="button" onclick="toggleVirtualKeyboard()" class="p-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="keyboard" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">V-Keyboard</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-grow p-4 sm:p-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div id="questionCardBox" class="lg:col-span-3 flex flex-col bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden relative">
+
+          <div class="question-watermark-overlay">
+            <div id="movingWatermarkText" class="moving-watermark">
+              WATERMARK UJIAN RESMI<br>
+              <span id="wmStudentData">PESERTA - 2026</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 border-b border-slate-200 px-6 py-3 flex items-center justify-between text-sm z-10">
+            <span class="font-bold text-slate-700">Soal No. <span id="currentQuestionNum" class="text-blue-600">1</span> / 50</span>
+            <span class="text-xs bg-blue-100 text-blue-700 px-3 py-1 rounded-full font-bold flex items-center gap-1">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Guard Active
+            </span>
+          </div>
+
+          <div class="p-6 flex-grow flex flex-col justify-between z-10 relative">
+            <div>
+              <div id="questionText" class="text-slate-800 font-semibold text-base sm:text-lg mb-6 leading-relaxed whitespace-pre-line"></div>
+              <div id="optionsContainer" class="space-y-3"></div>
+            </div>
+
+            <!-- VIRTUAL KEYBOARD PANEL -->
+            <div id="virtualKeyboardPanel" class="hidden mt-6 p-4 bg-slate-100 border border-slate-200 rounded-xl">
+              <div class="flex justify-between items-center mb-2">
+                <span class="text-xs font-semibold text-slate-600">Catatan Singkat (Virtual Keyboard)</span>
+                <button type="button" onclick="toggleVirtualKeyboard()" class="text-xs font-semibold text-red-600 hover:underline">Tutup</button>
+              </div>
+              <textarea id="vkTargetInput" rows="2" class="w-full p-2.5 text-sm bg-white border border-slate-300 rounded-xl outline-none mb-3 text-slate-800" placeholder="Klik tombol di bawah..." readonly></textarea>
+              <div id="vkKeys" class="grid grid-cols-7 sm:grid-cols-10 gap-1.5 text-center font-bold text-xs"></div>
+            </div>
+
+            <!-- NAVIGASI BAWAH -->
+            <div class="pt-6 border-t border-slate-100 mt-6 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <button type="button" id="btnPrev" onclick="navigateQuestion(-1)" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-sm transition flex items-center gap-1.5 disabled:opacity-40">
+                  <i data-lucide="chevron-left" class="w-4 h-4"></i> Sebelumnya
+                </button>
+                <button type="button" id="btnNext" onclick="navigateQuestion(1)" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold text-sm shadow-md transition flex items-center gap-1.5 disabled:opacity-40">
+                  Berikutnya <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button type="button" id="btnFlag" onclick="toggleFlag()" class="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-xl font-semibold text-sm transition flex items-center gap-1.5">
+                  <i data-lucide="flag" class="w-4 h-4"></i>
+                  <span id="flagText">Ragu-ragu</span>
+                </button>
+                <button type="button" onclick="confirmSubmitExam()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm shadow-md transition flex items-center gap-1.5 active:scale-95">
+                  <i data-lucide="check-circle" class="w-4 h-4"></i> Selesai Ujian
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <h3 class="font-bold text-slate-800 text-sm mb-1 flex items-center gap-2">
+              <i data-lucide="grid" class="w-4 h-4 text-blue-600"></i>
+              Navigasi Soal (50 Soal)
+            </h3>
+            <p class="text-xs text-slate-500 mb-4">Klik nomor untuk melompat.</p>
+
+            <div id="questionGrid" class="grid grid-cols-5 gap-2 max-h-80 overflow-y-auto p-1"></div>
+          </div>
+
+          <div class="border-t border-slate-100 pt-4 mt-6 space-y-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 bg-blue-600 rounded"></span>
+              <span class="text-slate-600">Sudah Dijawab</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 bg-amber-400 rounded"></span>
+              <span class="text-slate-600">Ragu-ragu</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-3.5 h-3.5 bg-slate-100 border border-slate-300 rounded"></span>
+              <span class="text-slate-600">Belum Dijawab</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- HASIL UJIAN SISWA -->
+    <section id="resultSection" class="hidden flex-grow flex items-center justify-center p-4 sm:p-6">
+      <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-xl max-w-lg w-full border border-slate-200">
+        <div class="text-center mb-6">
+          <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="award" class="w-10 h-10"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-slate-800">Ujian Selesai!</h2>
+          <p class="text-xs text-slate-500 mt-1">Hasil dan ringkasan ujian telah tersimpan.</p>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 mb-6 text-center">
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-1">Skor Akhir Anda</span>
+          <span id="finalScore" class="text-5xl font-extrabold text-blue-600">0</span>
+          <span class="text-slate-400 font-bold text-lg"> / 100</span>
+
+          <div class="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-200 text-xs">
+            <div>
+              <span class="text-slate-500 block">Jawaban Benar</span>
+              <span id="correctCount" class="text-base font-bold text-emerald-600">0</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">Jawaban Salah</span>
+              <span id="wrongCount" class="text-base font-bold text-red-600">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-6">
+          <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-amber-500"></i>
+            Catatan Keamanan (Security Log)
+          </h4>
+          <div id="securityLogList" class="bg-slate-900 text-slate-300 text-xs font-mono p-3 rounded-xl max-h-36 overflow-y-auto space-y-1 border border-slate-800"></div>
+        </div>
+
+        <button type="button" onclick="location.reload()" class="w-full py-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Kembali ke Halaman Utama
+        </button>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- MODAL KONFIRMASI SUBMIT -->
+  <div id="submitModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center border border-slate-200">
+      <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-3">
+        <i data-lucide="help-circle" class="w-6 h-6"></i>
+      </div>
+      <h3 class="text-lg font-bold text-slate-800 mb-2">Kumpulkan Jawaban?</h3>
+      <p class="text-xs text-slate-500 mb-6 leading-relaxed">Pastikan Anda telah memeriksa seluruh jawaban sebelum menyelesaikan ujian.</p>
+
+      <div class="flex gap-3">
+        <button type="button" onclick="closeSubmitModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-sm transition">
+          Batal
+        </button>
+        <button type="button" onclick="submitExam()" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold text-sm transition shadow-md">
+          Ya, Kumpulkan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const EXAM_TOKEN = "CBT2026";
+    const ADMIN_PASS = "admin123";
+    const MAX_STRIKES = 3;
+    const EXAM_DURATION_SEC = 30 * 60;
+    const STORAGE_KEY = "cbt_exam_guard_pro_results_v1";
+
+    // --- DATABASE 50 SOAL ---
+    const examQuestions = [
+      { id: 1, question: "Seorang pengembang membuat halaman katalog produk dengan 20 kartu barang. Setiap kartu harus memiliki latar putih, sudut membulat, dan jarak antarkartu yang sama. Namun, setelah CSS diterapkan, seluruh kartu justru memiliki jarak berbeda karena aturan yang bertumpuk.\nPotongan CSS:\n.card {\n    margin: 10px;\n}\n\n.card {\n    margin: 20px 5px;\n}\nPerbaikan paling tepat agar jarak kartu konsisten adalah ....", options: ["Menghapus aturan margin pertama", "Mengubah seluruh kartu menjadi inline", "Menambahkan padding pada setiap kartu", "Menggunakan selector dengan prioritas tinggi", "Menghapus seluruh deklarasi CSS"], answer: 0 },
+      { id: 2, question: "Sebuah halaman berita memiliki 12 judul artikel. Pengembang ingin semua judul menggunakan warna biru dan ukuran 20 piksel tanpa menuliskan aturan CSS berulang kali. Setiap judul telah menggunakan elemen <h2>.\nAturan CSS yang paling efisien adalah ....", options: ["h2 { color: blue; }", "h2 { color: blue; font-size: 20px; }", "h2 { background: blue; }", "h2 { text-align: blue; }", "h2 { font-weight: blue; }"], answer: 1 },
+      { id: 3, question: "Pada sebuah situs sekolah, menu navigasi ditampilkan menggunakan elemen <ul> dan <li>. Ketika dibuka melalui ponsel, daftar menu masih menggunakan bullet dan tampil terlalu menjorok ke kanan. Pengembang ingin menghilangkan bullet serta mengatur jarak awal daftar.\nDeklarasi CSS yang tepat adalah ....", options: ["list-style: square; margin: auto;", "text-decoration: none; padding: auto;", "list-style: none; padding: 0;", "display: block; color: none;", "position: none; margin: 0;"], answer: 2 },
+      { id: 4, question: "Sebuah toko daring menerima 70% pengunjung melalui ponsel. Pada layar komputer, tiga kolom produk terlihat rapi, tetapi pada layar ponsel kartu produk menjadi sangat sempit. Pengembang ingin mempertahankan tiga kolom pada layar besar dan satu kolom pada layar kecil.\nPendekatan CSS paling tepat adalah ....", options: ["Memperbesar seluruh ukuran kartu", "Menggunakan lebar tetap setiap kartu", "Menghapus seluruh aturan grid", "Menggunakan media query responsif", "Mengatur semua kartu menjadi inline"], answer: 3 },
+      { id: 5, question: "Dalam sebuah halaman, terdapat 8 tombol dengan kelas tombol, tetapi hanya tombol pengiriman yang harus berwarna hijau. Tombol pengiriman memiliki ID kirim, sedangkan tombol lainnya tidak memiliki ID tersebut.\nSelector yang paling tepat adalah ....", options: [".tombol { color: green; }", "button { color: green; }", "* { color: green; }", "#tombol { color: green; }", "#kirim { color: green; }"], answer: 4 },
+      { id: 6, question: "Seorang siswa membuat halaman laporan penjualan yang berisi nama barang, jumlah, dan harga. Data harus tersusun dalam baris dan kolom agar guru dapat membandingkan 15 barang dengan mudah. Pengembang ingin menggunakan struktur HTML yang sesuai.\nElemen utama yang seharusnya digunakan adalah ....", options: ["<ul> dan <li>", "<form> dan <input>", "<div> dan <span>", "<ol> dan <li>", "<table> dan <tr>"], answer: 4 },
+      { id: 7, question: "Sebuah halaman memiliki container selebar 1.200 piksel. Container tersebut dibagi menjadi tiga kolom sama besar dengan jarak antarkolom 20 piksel. Pengembang menggunakan box-sizing: border-box dan tidak menambahkan margin luar pada kolom.\nLebar setiap kolom yang tepat adalah ....", options: ["386,67 piksel", "400 piksel", "393,33 piksel", "380 piksel", "420 piksel"], answer: 0 },
+      { id: 8, question: "Pada halaman profil siswa, gambar harus berada tepat di tengah container secara horizontal. Gambar memiliki lebar 200 piksel, sedangkan container memiliki lebar 800 piksel. Pengembang ingin menggunakan cara sederhana tanpa flexbox.\nDeklarasi CSS yang tepat adalah ....", options: ["text-align: center;", "margin: 0 auto;", "position: center;", "float: center;", "display: center;"], answer: 1 },
+      { id: 9, question: "Sebuah formulir pendaftaran memiliki kolom nama, email, dan nomor telepon. Setelah formulir dikirim, data nama tidak terbaca oleh PHP karena pengembang hanya menuliskan teks pada elemen input tanpa atribut yang diperlukan.\nAtribut HTML yang harus ditambahkan agar data dapat dikirim adalah ....", options: ["class", "style", "name", "title", "placeholder"], answer: 2 },
+      { id: 10, question: "Sebuah situs menggunakan warna teks abu-abu muda pada latar putih. Hasil pengujian menunjukkan pengguna kesulitan membaca informasi penting, terutama pada layar dengan pencahayaan tinggi. Pengembang harus meningkatkan keterbacaan tanpa mengubah isi halaman.\nTindakan paling tepat adalah ....", options: ["Memperkecil ukuran teks", "Mengurangi ketebalan huruf", "Menambahkan lebih banyak animasi", "Meningkatkan kontras warna", "Mengubah seluruh teks menjadi gambar"], answer: 3 },
+      { id: 11, question: "Sebuah aplikasi menghitung nilai akhir siswa dari tiga komponen. Nilai tugas 80, nilai ujian 90, dan nilai praktik 70. Program menggunakan rata-rata sederhana untuk menentukan nilai akhir.\n$tugas = 80;\n$ujian = 90;\n$praktik = 70;\n\n$nilai = ($tugas + $ujian + $praktik) / 3;\necho $nilai;\nHasil yang ditampilkan program adalah ....", options: ["70", "75", "85", "90", "80"], answer: 4 },
+      { id: 12, question: "Sebuah sistem kelulusan menggunakan batas nilai 75. Siswa dinyatakan lulus apabila nilai minimal 75. Ketika nilai siswa adalah 74, program berikut dijalankan.\n$nilai = 74;\n\nif ($nilai >= 75) {\n    echo \"Lulus\";\n} else {\n    echo \"Remedial\";\n}\nKeluaran yang benar adalah ....", options: ["Lulus", "Nilai 75", "Remedial", "Tidak ada keluaran", "Terjadi kesalahan sintaks"], answer: 4 },
+      { id: 13, question: "Seorang siswa membuat program untuk menampilkan nomor peserta dari 1 sampai 5. Namun, hasil program hanya menampilkan angka 1 sampai 4 karena batas perulangan kurang tepat.\nfor ($i = 1; $i < 5; $i++) {\n    echo $i . \" \";\n}\nPerubahan yang tepat adalah ....", options: ["Mengubah < menjadi <=", "Mengubah $i++ menjadi $i--", "Mengubah nilai awal menjadi 0", "Menghapus kondisi perulangan", "Mengubah echo menjadi return"], answer: 0 },
+      { id: 14, question: "Sebuah aplikasi memberikan diskon 10% kepada pelanggan yang berbelanja minimal Rp200.000. Jika total belanja tepat Rp200.000, pelanggan tetap memperoleh diskon.\nOperator perbandingan yang tepat adalah ....", options: ["$total > 200000", "$total >= 200000", "$total < 200000", "$total == 200000", "$total != 200000"], answer: 1 },
+      { id: 15, question: "Program berikut digunakan untuk menampilkan nomor antrean. Pengembang ingin menghentikan perulangan ketika nomor mencapai 4, sehingga angka setelahnya tidak ditampilkan.\nfor ($i = 1; $i <= 6; $i++) {\n    if ($i == 4) {\n        break;\n    }\n    echo $i . \" \";\n}\nKeluaran program adalah ....", options: ["1 2 3 4 5 6", "4 5 6", "1 2 3", "1 2 3 4", "2 3 4"], answer: 2 },
+      { id: 16, question: "Sebuah halaman login menerima username dari formulir. Pengembang langsung memasukkan nilai tersebut ke dalam perintah SQL menggunakan penggabungan string. Kondisi ini dapat dimanfaatkan untuk melakukan SQL injection.\nPerbaikan paling tepat adalah ....", options: ["Mengubah username menjadi huruf besar", "Menambahkan komentar pada query", "Menyembunyikan formulir login", "Menggunakan prepared statement", "Menghapus validasi password"], answer: 3 },
+      { id: 17, question: "Sebuah program mencetak angka 1 sampai 6, tetapi angka genap harus dilewati. Pengembang menggunakan continue agar perulangan tetap berjalan tanpa mencetak angka yang tidak diperlukan.\nfor ($i = 1; $i <= 6; $i++) {\n    if ($i % 2 == 0) {\n        continue;\n    }\n    echo $i . \" \";\n}\nHasil yang benar adalah ....", options: ["2 4 6", "1 2 3 4 5 6", "1 2 3", "3 5 6", "1 3 5"], answer: 4 },
+      { id: 18, question: "Sebuah aplikasi menghitung harga setelah diskon. Fungsi menerima harga awal dan persentase diskon, kemudian mengembalikan harga akhir. Harga awal Rp150.000 dan diskon 20%.\nfunction diskon($harga, $persen) {\n    return $harga - ($harga * $persen / 100);\n}\n\necho diskon(150000, 20);\nNilai keluaran yang benar adalah ....", options: ["120000", "130000", "125000", "140000", "100000"], answer: 4 },
+      { id: 19, question: "Sebuah toko menyimpan jumlah stok barang dalam array. Pengembang ingin menghitung total stok seluruh barang agar dapat menentukan kebutuhan pengadaan.\n$stok = [12, 8, 15, 5];\n$total = array_sum($stok);\n\necho $total;\nTotal stok yang ditampilkan adalah ....", options: ["40", "35", "30", "45", "25"], answer: 0 },
+      { id: 20, question: "Sistem beasiswa menetapkan dua syarat: nilai minimal 85 dan kehadiran minimal 90%. Siswa hanya memperoleh beasiswa jika kedua syarat terpenuhi. Pengembang harus memilih operator logika yang sesuai.\nOperator yang tepat adalah ....", options: ["||", "&&", "!", "xor", "??"], answer: 1 },
+      { id: 21, question: "Sebuah sistem mencetak nomor transaksi mulai dari 1 sampai 10. Namun, transaksi nomor 5 dibatalkan dan tidak boleh ditampilkan. Pengembang menggunakan continue untuk melewati transaksi tersebut tanpa menghentikan seluruh proses.\nfor ($i = 1; $i <= 10; $i++) {\n    if ($i == 5) continue;\n    echo $i . \" \";\n}\nBerapa jumlah angka yang ditampilkan?", options: ["10 angka", "9 angka", "8 angka", "5 angka", "4 angka"], answer: 2 },
+      { id: 22, question: "Sebuah aplikasi menentukan kategori nilai dengan ketentuan: nilai 90 ke atas mendapat A, nilai 80–89 mendapat B, nilai 70–79 mendapat C, dan sisanya mendapat D. Pengembang menuliskan kondisi dari nilai terendah terlebih dahulu.\nif ($nilai >= 70) {\n    echo \"C\";\n} elseif ($nilai >= 80) {\n    echo \"B\";\n} elseif ($nilai >= 90) {\n    echo \"A\";\n}\nMengapa nilai 95 tetap menghasilkan C?", options: ["Operator perbandingan salah", "Variabel nilai belum dideklarasikan", "Urutan kondisi kurang tepat", "PHP tidak mendukung elseif", "Tipe data harus berupa string"], answer: 3 },
+      { id: 23, question: "Sebuah sekolah menyimpan 500 data siswa dalam tabel siswa. Guru ingin menampilkan hanya siswa dari kelas XII RPL 1. Data kelas tersimpan pada kolom kelas.\nQuery SQL yang tepat adalah ....", options: ["SELECT kelas FROM siswa;", "DELETE FROM siswa WHERE kelas=1;", "INSERT INTO siswa VALUES ('XII RPL 1');", "UPDATE siswa SET kelas='XII RPL 1';", "SELECT * FROM siswa WHERE kelas='XII RPL 1';"], answer: 4 },
+      { id: 24, question: "Tabel penjualan berisi 120 transaksi. Setiap transaksi memiliki kolom total. Admin ingin mengetahui jumlah seluruh pendapatan tanpa mengambil setiap baris data ke PHP.\nFungsi agregat SQL yang tepat adalah ....", options: ["COUNT(total)", "AVG(total)", "MAX(total)", "SUM(total)", "MIN(total)"], answer: 4 },
+      { id: 25, question: "Sebuah tabel produk memiliki 250 baris. Admin menjalankan query untuk menampilkan produk dengan harga di atas Rp50.000. Hasil query menunjukkan 80 baris, sedangkan 170 baris lainnya tidak ditampilkan.\nKlausa SQL yang menyebabkan penyaringan tersebut adalah ....", options: ["WHERE harga > 50000", "ORDER BY harga DESC", "GROUP BY harga", "LIMIT 80", "HAVING harga > 50000"], answer: 0 },
+      { id: 26, question: "Sebuah aplikasi menampilkan nama siswa dari database. Koneksi telah berhasil dibuat menggunakan variabel $conn. Pengembang ingin mengambil seluruh data dari tabel siswa.\nPerintah SQL yang tepat adalah ....", options: ["INSERT INTO siswa;", "SELECT * FROM siswa;", "DELETE FROM siswa;", "UPDATE siswa SET nama;", "CREATE TABLE siswa;"], answer: 1 },
+      { id: 27, question: "Tabel nilai berisi 40 siswa. Guru ingin mengetahui rata-rata nilai seluruh siswa untuk menentukan tingkat keberhasilan kelas. Nilai disimpan pada kolom nilai_akhir.\nQuery yang tepat adalah ....", options: ["SELECT SUM(nilai_akhir) FROM nilai;", "SELECT COUNT(nilai_akhir) FROM nilai;", "SELECT AVG(nilai_akhir) FROM nilai;", "SELECT MAX(nilai_akhir) FROM nilai;", "SELECT MIN(nilai_akhir) FROM nilai;"], answer: 2 },
+      { id: 28, question: "Sebuah halaman pencarian menerima kata kunci dari pengguna. Pengembang memasukkan kata kunci langsung ke query SQL. Ketika pengguna memasukkan karakter khusus, query dapat berubah dan berpotensi membahayakan database.\nSolusi paling aman adalah ....", options: ["Menghapus seluruh karakter input", "Menggunakan query tanpa kondisi", "Menyimpan kata kunci sebagai gambar", "Menggunakan prepared statement", "Mengubah nama tabel database"], answer: 3 },
+      { id: 29, question: "Admin memiliki tabel siswa dengan 300 data. Ia ingin mengurutkan seluruh siswa berdasarkan nama secara alfabetis dari A sampai Z. Data tidak boleh dihapus atau diubah.\nKlausa SQL yang tepat adalah ....", options: ["WHERE nama ASC", "GROUP BY nama", "ORDER BY nama DESC", "LIMIT nama", "ORDER BY nama ASC"], answer: 4 },
+      { id: 30, question: "Sebuah sistem akademik memiliki tabel siswa dan nilai. Setiap siswa dapat memiliki beberapa nilai mata pelajaran. Kolom id_siswa pada tabel nilai mengacu pada identitas siswa.\nKonsep database yang tepat adalah ....", options: ["Primary key tunggal", "Relasi satu-ke-satu", "Relasi banyak-ke-banyak", "Relasi satu-ke-banyak", "Tabel tanpa relasi"], answer: 4 },
+      { id: 31, question: "Sebuah aplikasi menampilkan data produk dari database. Query berhasil dijalankan, tetapi halaman hanya menampilkan satu produk meskipun database berisi 25 produk. Pengembang menggunakan mysqli_fetch_assoc() hanya satu kali tanpa perulangan.\nPerbaikan paling tepat adalah ....", options: ["Menggunakan perulangan while", "Menghapus seluruh data produk", "Mengubah database menjadi HTML", "Menggunakan fungsi CSS", "Menambahkan satu query tambahan"], answer: 0 },
+      { id: 32, question: "Sebuah formulir pembayaran memiliki input jumlah dan harga. Data dikirim menggunakan metode POST. PHP harus mengambil nilai jumlah barang agar dapat menghitung total pembayaran.\nCara mengambil data yang tepat adalah ....", options: ["$_GET['jumlah']", "$_POST['jumlah']", "$_SESSION['jumlah']", "$_SERVER['jumlah']", "$_COOKIE['jumlah']"], answer: 1 },
+      { id: 33, question: "Sebuah toko menjual 15 buku dengan harga Rp12.000 per buku. Pembeli mendapat potongan Rp10.000 dari total pembayaran. Program PHP digunakan untuk menghitung total akhir setelah diskon.\nNilai akhir yang tepat adalah ....", options: ["Rp160.000", "Rp170.000", "Rp180.000", "Rp190.000", "Rp150.000"], answer: 2 },
+      { id: 34, question: "Sebuah halaman menampilkan nama pengguna yang tersimpan dalam database. Pengembang langsung menampilkan data tersebut menggunakan echo. Jika data mengandung tag HTML berbahaya, halaman dapat mengalami serangan XSS.\nFungsi PHP yang tepat untuk mencegahnya adalah ....", options: ["strtoupper()", "strlen()", "explode()", "htmlspecialchars()", "number_format()"], answer: 3 },
+      { id: 35, question: "Sebuah halaman web memiliki 4 bagian utama: header, menu, konten, dan footer. Pengembang ingin footer selalu berada di bagian bawah halaman ketika konten sedikit, tetapi tetap mengikuti konten ketika halaman panjang.\nPendekatan layout yang tepat adalah ....", options: ["Menggunakan float seluruh elemen", "Memberikan posisi fixed pada footer", "Menggunakan margin negatif", "Mengatur semua elemen inline", "Menggunakan flexbox kolom"], answer: 4 },
+      { id: 36, question: "Tabel transaksi memiliki 1.000 baris. Admin ingin menampilkan 10 transaksi terbaru berdasarkan kolom tanggal. Query harus menampilkan tanggal paling baru terlebih dahulu.\nQuery yang tepat adalah ....", options: ["SELECT * FROM transaksi LIMIT 10;", "SELECT * FROM transaksi ORDER BY tanggal ASC LIMIT 10;", "SELECT * FROM transaksi WHERE tanggal LIMIT 10;", "SELECT * FROM transaksi GROUP BY tanggal LIMIT 10;", "SELECT * FROM transaksi ORDER BY tanggal DESC LIMIT 10;"], answer: 3 },
+      { id: 37, question: "Sebuah formulir memiliki 5 kolom input. Ketika tombol kirim ditekan, data tidak diproses karena tombol berada di luar elemen formulir. Pengembang ingin memastikan seluruh input dikirim bersama.\nPerbaikan yang tepat adalah ....", options: ["Memindahkan tombol ke dalam form", "Mengubah tombol menjadi elemen div", "Menghapus seluruh atribut name", "Mengubah input menjadi paragraf", "Menambahkan CSS pada tombol"], answer: 0 },
+      { id: 38, question: "Sebuah sistem menghitung jumlah siswa yang mengikuti ujian. Data siswa tersimpan dalam array dengan 30 elemen. Pengembang ingin mengetahui jumlah elemen tanpa menghitung secara manual.\nFungsi PHP yang tepat adalah ....", options: ["array_sum($siswa)", "count($siswa)", "sort($siswa)", "array_pop($siswa)", "array_merge($siswa)"], answer: 1 },
+      { id: 39, question: "Sebuah gambar memiliki ukuran asli 800 × 600 piksel. Pengembang mengatur lebar gambar menjadi 400 piksel dan mempertahankan rasio aspek. Tinggi gambar harus berubah secara proporsional agar tidak terlihat gepeng.\nTinggi gambar yang tepat adalah ....", options: ["200 piksel", "250 piksel", "300 piksel", "350 piksel", "400 piksel"], answer: 2 },
+      { id: 40, question: "Sebuah aplikasi menyimpan data pendaftaran siswa. Ketika proses penyimpanan gagal, sebagian data tetap masuk ke database sehingga terjadi ketidaksesuaian. Pengembang ingin memastikan beberapa operasi database berhasil seluruhnya atau dibatalkan seluruhnya.\nMekanisme database yang tepat adalah ....", options: ["Menggunakan query SELECT", "Menambahkan CSS pada form", "Menghapus seluruh tabel", "Menggunakan transaksi database", "Mengubah input menjadi readonly"], answer: 3 },
+      { id: 41, question: "Sebuah tim pengembang membuat aplikasi sekolah. Mereka menggunakan framework PHP agar struktur program lebih terorganisasi, proses pengembangan lebih cepat, dan komponen umum dapat digunakan kembali. Namun, seorang siswa menganggap framework sama dengan bahasa pemrograman.\nPernyataan yang paling tepat adalah ....", options: ["Framework menggantikan seluruh database", "Framework merupakan bahasa markup", "Framework hanya mengatur tampilan", "Framework menyediakan struktur pengembangan", "Framework hanya digunakan untuk CSS"], answer: 3 },
+      { id: 42, question: "Sebuah perusahaan memiliki aplikasi PHP tanpa framework. Ketika jumlah fitur meningkat menjadi 50 halaman, kode menjadi sulit dipelihara karena banyak bagian ditulis berulang. Perusahaan ingin memperbaiki struktur aplikasi tanpa mengganti bahasa pemrograman.\nKeputusan paling tepat adalah ....", options: ["Menghapus seluruh fungsi PHP", "Mengubah aplikasi menjadi gambar", "Menulis ulang semua HTML", "Menggunakan framework PHP", "Menghapus seluruh database"], answer: 3 },
+      { id: 43, question: "Sebuah aplikasi menggunakan pola MVC. Data siswa diambil dari database, kemudian dikirim ke halaman yang menampilkan tabel siswa. Pengembang harus menentukan bagian yang bertugas mengelola data dan berinteraksi dengan database.\nKomponen MVC yang tepat adalah ....", options: ["Model", "View", "Controller", "Template", "Router"], answer: 0 },
+      { id: 44, question: "Sebuah aplikasi memiliki alamat /siswa untuk menampilkan daftar siswa. Ketika alamat tersebut dibuka, framework harus menjalankan fungsi tertentu pada controller. Pengembang ingin menentukan mekanisme yang menghubungkan URL dengan proses aplikasi.\nKomponen yang tepat adalah ....", options: ["Middleware", "Routing", "Migration", "Template", "Seeder"], answer: 1 },
+      { id: 45, question: "Sebuah aplikasi menggunakan perulangan untuk menghitung total nilai 5 siswa. Nilai siswa adalah 70, 80, 75, 90, dan 85. Program menghitung rata-rata dengan membagi total nilai berdasarkan jumlah siswa.\nRata-rata nilai yang benar adalah ....", options: ["75", "78", "80", "82", "85"], answer: 2 },
+      { id: 46, question: "Sebuah program memproses 100 data transaksi. Pengembang menggunakan break ketika menemukan transaksi bernilai nol. Akibatnya, transaksi setelah data tersebut tidak ikut diproses, padahal masih terdapat transaksi valid.\nPerbaikan paling tepat adalah ....", options: ["Menghapus seluruh perulangan", "Mengubah break menjadi return", "Menggunakan break pada semua data", "Menggunakan continue untuk melewati", "Menghapus kondisi transaksi nol"], answer: 3 },
+      { id: 47, question: "Sebuah halaman dashboard memiliki 4 kartu informasi. Pengembang ingin kartu tersusun dua kolom dengan jarak 16 piksel, serta otomatis menyesuaikan ketika ukuran layar berubah. Kartu tidak boleh saling bertumpuk.\nProperti CSS yang paling sesuai adalah ....", options: ["float: left;", "position: absolute;", "display: grid;", "display: inline;", "visibility: hidden;"], answer: 2 },
+      { id: 48, question: "Admin ingin menambahkan satu data siswa baru ke tabel siswa. Tabel memiliki kolom nama, kelas, dan jurusan. Data yang akan dimasukkan adalah nama Andi, kelas XII, dan jurusan RPL.\nPerintah SQL yang tepat adalah ....", options: ["SELECT INTO siswa VALUES (...);", "INSERT INTO siswa VALUES (...);", "UPDATE siswa VALUES (...);", "DELETE FROM siswa VALUES (...);", "ALTER TABLE siswa VALUES (...);"], answer: 1 },
+      { id: 49, question: "Sebuah toko memiliki 80 produk. Sebanyak 25 produk memiliki stok kurang dari 5, sedangkan sisanya memiliki stok minimal 5. Admin ingin mengetahui persentase produk yang stoknya kurang dari 5 untuk menentukan prioritas pengadaan.\nPersentase produk tersebut adalah ....", options: ["25%", "30%", "31,25%", "35%", "40%"], answer: 2 },
+      { id: 50, question: "Sebuah aplikasi pendaftaran siswa menggunakan HTML untuk formulir, CSS untuk tampilan, PHP untuk memproses data, dan MySQL untuk menyimpan data. Setelah formulir dikirim, halaman menampilkan pesan berhasil, tetapi data tidak tersimpan.\nLangkah pemeriksaan paling tepat adalah ....", options: ["Mengubah warna tombol formulir", "Menghapus seluruh file CSS", "Memeriksa proses INSERT database", "Mengganti seluruh elemen HTML", "Menambahkan animasi pada halaman"], answer: 1 }
+    ];
+
+    // --- STATE APLIKASI ---
+    let currentRole = "student";
+    let isAdminLoggedIn = false;
+    let examActive = false;
+    let examSubmitted = false;
+
+    let studentInfo = { name: "", id: "", subject: "" };
+    let currentQuestionIndex = 0;
+    let userAnswers = Array(examQuestions.length).fill(null);
+    let flaggedQuestions = Array(examQuestions.length).fill(false);
+
+    let timeLeftSec = EXAM_DURATION_SEC;
+    let timerInterval = null;
+    let watermarkInterval = null;
+
+    let strikes = 0;
+    let securityLogs = [];
+    let toastTimeout = null;
+
+    // --- INISIALISASI ---
+    document.addEventListener("DOMContentLoaded", () => {
+      renderIcons();
+      buildVirtualKeyboard();
+      setupSecurityListeners();
+      startWatermarkMotion();
+      renderAdminDashboard();
+    });
+
+    function renderIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+    }
+
+    function showToast(message, type = "info") {
+      const banner = document.getElementById("toastBanner");
+      const msgEl = document.getElementById("toastMessage");
+      const iconEl = document.getElementById("toastIcon");
+
+      msgEl.textContent = message;
+      const iconMap = {
+        info: { name: "info", color: "text-blue-400" },
+        success: { name: "check-circle", color: "text-emerald-400" },
+        warning: { name: "alert-triangle", color: "text-amber-400" },
+        error: { name: "shield-alert", color: "text-red-400" }
+      };
+      const cfg = iconMap[type] || iconMap.info;
+      iconEl.setAttribute("data-lucide", cfg.name);
+      iconEl.className = `w-5 h-5 ${cfg.color} flex-shrink-0`;
+      renderIcons();
+
+      banner.classList.remove("hidden");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(hideToast, 3500);
+    }
+
+    function hideToast() {
+      document.getElementById("toastBanner").classList.add("hidden");
+    }
+
+    // --- NAVIGASI PERAN & LOGIN ---
+    function switchRole(role) {
+      if (examActive && !examSubmitted) {
+        showToast("Tidak dapat berpindah portal saat ujian berlangsung.", "warning");
+        return;
+      }
+
+      currentRole = role;
+      const btnStudent = document.getElementById("btnRoleStudent");
+      const btnAdmin = document.getElementById("btnRoleAdmin");
+      const loginSec = document.getElementById("loginSection");
+      const adminLoginSec = document.getElementById("adminLoginSection");
+      const adminDashSec = document.getElementById("adminDashboardSection");
+      const resultSec = document.getElementById("resultSection");
+
+      resultSec.classList.add("hidden");
+
+      if (role === "student") {
+        btnStudent.className = "px-3 py-1.5 rounded-lg font-semibold transition bg-blue-600 text-white shadow";
+        btnAdmin.className = "px-3 py-1.5 rounded-lg font-semibold transition text-slate-300 hover:text-white";
+        loginSec.classList.remove("hidden");
+        adminLoginSec.classList.add("hidden");
+        adminDashSec.classList.add("hidden");
+      } else {
+        btnAdmin.className = "px-3 py-1.5 rounded-lg font-semibold transition bg-blue-600 text-white shadow";
+        btnStudent.className = "px-3 py-1.5 rounded-lg font-semibold transition text-slate-300 hover:text-white";
+        loginSec.classList.add("hidden");
+        if (isAdminLoggedIn) {
+          adminLoginSec.classList.add("hidden");
+          adminDashSec.classList.remove("hidden");
+          renderAdminDashboard();
+        } else {
+          adminLoginSec.classList.remove("hidden");
+          adminDashSec.classList.add("hidden");
+        }
+      }
+      renderIcons();
+    }
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      const passInput = document.getElementById("adminPassword");
+      const errEl = document.getElementById("adminLoginError");
+
+      if (passInput.value === ADMIN_PASS) {
+        isAdminLoggedIn = true;
+        errEl.classList.add("hidden");
+        passInput.value = "";
+        document.getElementById("adminLoginSection").classList.add("hidden");
+        document.getElementById("adminDashboardSection").classList.remove("hidden");
+        renderAdminDashboard();
+        renderIcons();
+        showToast("Berhasil masuk ke Portal Admin.", "success");
+      } else {
+        errEl.textContent = "Password admin salah. Silakan coba lagi.";
+        errEl.classList.remove("hidden");
+      }
+    }
+
+    function handleStartExam(e) {
+      e.preventDefault();
+      const nameVal = document.getElementById("studentName").value.trim();
+      const idVal = document.getElementById("studentId").value.trim();
+      const subjVal = document.getElementById("examSubject").value;
+      const tokenVal = document.getElementById("examToken").value.trim().toUpperCase();
+      const errEl = document.getElementById("loginError");
+
+      if (!nameVal || !idVal) {
+        errEl.textContent = "Nama peserta dan Nomor Ujian / NISN wajib diisi.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (tokenVal !== EXAM_TOKEN) {
+        errEl.textContent = "Token ujian tidak valid. Periksa kembali token Anda.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      errEl.classList.add("hidden");
+      studentInfo = { name: nameVal, id: idVal, subject: subjVal };
+      currentQuestionIndex = 0;
+      userAnswers = Array(examQuestions.length).fill(null);
+      flaggedQuestions = Array(examQuestions.length).fill(false);
+      timeLeftSec = EXAM_DURATION_SEC;
+      strikes = 0;
+      securityLogs = [`[${formatClock(new Date())}] Ujian dimulai oleh ${nameVal} (${idVal}).`];
+      examActive = true;
+      examSubmitted = false;
+
+      document.getElementById("roleNav").classList.add("hidden");
+      document.getElementById("loginSection").classList.add("hidden");
+      document.getElementById("examSection").classList.remove("hidden");
+
+      document.getElementById("dispStudentName").textContent = `${nameVal} (${idVal})`;
+      document.getElementById("dispStudentSubj").textContent = `Mata Pelajaran: ${subjVal}`;
+      document.getElementById("wmStudentData").textContent = `${nameVal.toUpperCase()} - ${idVal}`;
+
+      requestFullscreenSafe();
+      renderQuestionGrid();
+      renderQuestion(0);
+      startTimer();
+      renderIcons();
+      showToast("Ujian dimulai. Semoga berhasil!", "success");
+    }
+
+    function requestFullscreenSafe() {
+      const el = document.documentElement;
+      if (el.requestFullscreen && !document.fullscreenElement) {
+        el.requestFullscreen().catch(() => {});
+      }
+    }
+
+    // --- TIMER & SOAL ---
+    function startTimer() {
+      clearInterval(timerInterval);
+      updateTimerDisplay();
+      timerInterval = setInterval(() => {
+        if (!examActive || examSubmitted) {
+          clearInterval(timerInterval);
+          return;
+        }
+        timeLeftSec--;
+        updateTimerDisplay();
+        if (timeLeftSec <= 0) {
+          clearInterval(timerInterval);
+          showToast("Waktu ujian telah habis. Jawaban dikumpulkan otomatis.", "warning");
+          submitExam();
+        }
+      }, 1000);
+    }
+
+    function updateTimerDisplay() {
+      const mins = Math.floor(Math.max(0, timeLeftSec) / 60);
+      const secs = Math.max(0, timeLeftSec) % 60;
+      document.getElementById("timerDisplay").textContent =
+        `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    function renderQuestion(index) {
+      currentQuestionIndex = index;
+      const q = examQuestions[index];
+      document.getElementById("currentQuestionNum").textContent = index + 1;
+      document.getElementById("questionText").textContent = q.question;
+
+      const optionsContainer = document.getElementById("optionsContainer");
+      optionsContainer.innerHTML = "";
+      const letters = ["A", "B", "C", "D", "E"];
+
+      q.options.forEach((optText, optIdx) => {
+        const isSelected = userAnswers[index] === optIdx;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `w-full text-left p-4 rounded-xl border transition flex items-center gap-3.5 text-sm ${
+          isSelected
+            ? "bg-blue-50 border-blue-600 text-blue-950 font-semibold shadow-sm"
+            : "bg-white border-slate-200 hover:border-blue-300 hover:bg-slate-50 text-slate-700"
+        }`;
+        btn.onclick = () => selectAnswer(index, optIdx);
+
+        const badge = document.createElement("span");
+        badge.className = `w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+          isSelected ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 border border-slate-300"
+        }`;
+        badge.textContent = letters[optIdx];
+
+        const label = document.createElement("span");
+        label.textContent = optText;
+
+        btn.appendChild(badge);
+        btn.appendChild(label);
+        optionsContainer.appendChild(btn);
+      });
+
+      document.getElementById("btnPrev").disabled = index === 0;
+      document.getElementById("btnNext").disabled = index === examQuestions.length - 1;
+
+      const flagBtn = document.getElementById("btnFlag");
+      const flagText = document.getElementById("flagText");
+      if (flaggedQuestions[index]) {
+        flagBtn.className = "px-4 py-2.5 bg-amber-400 text-slate-950 border border-amber-500 rounded-xl font-bold text-sm transition flex items-center gap-1.5";
+        flagText.textContent = "Ditandai Ragu";
+      } else {
+        flagBtn.className = "px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-xl font-semibold text-sm transition flex items-center gap-1.5";
+        flagText.textContent = "Ragu-ragu";
+      }
+
+      highlightActiveGridButton();
+    }
+
+    function selectAnswer(qIdx, optIdx) {
+      userAnswers[qIdx] = optIdx;
+      renderQuestion(qIdx);
+      renderQuestionGrid();
+    }
+
+    function navigateQuestion(delta) {
+      const nextIdx = currentQuestionIndex + delta;
+      if (nextIdx >= 0 && nextIdx < examQuestions.length) {
+        renderQuestion(nextIdx);
+      }
+    }
+
+    function toggleFlag() {
+      flaggedQuestions[currentQuestionIndex] = !flaggedQuestions[currentQuestionIndex];
+      renderQuestion(currentQuestionIndex);
+      renderQuestionGrid();
+    }
+
+    function renderQuestionGrid() {
+      const grid = document.getElementById("questionGrid");
+      grid.innerHTML = "";
+
+      examQuestions.forEach((_, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.qIndex = idx;
+        btn.textContent = idx + 1;
+        btn.onclick = () => renderQuestion(idx);
+
+        let colorClass = "bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200";
+        if (flaggedQuestions[idx]) {
+          colorClass = "bg-amber-400 text-slate-950 font-bold border border-amber-500";
+        } else if (userAnswers[idx] !== null) {
+          colorClass = "bg-blue-600 text-white font-bold";
+        }
+
+        btn.className = `h-9 rounded-lg text-xs transition flex items-center justify-center ${colorClass}`;
+        grid.appendChild(btn);
+      });
+
+      highlightActiveGridButton();
+    }
+
+    function highlightActiveGridButton() {
+      const buttons = document.querySelectorAll("#questionGrid button");
+      buttons.forEach((b) => {
+        const idx = Number(b.dataset.qIndex);
+        if (idx === currentQuestionIndex) {
+          b.classList.add("ring-2", "ring-slate-900", "ring-offset-1");
+        } else {
+          b.classList.remove("ring-2", "ring-slate-900", "ring-offset-1");
+        }
+      });
+    }
+
+    // --- VIRTUAL KEYBOARD ---
+    function toggleVirtualKeyboard() {
+      const panel = document.getElementById("virtualKeyboardPanel");
+      panel.classList.toggle("hidden");
+    }
+
+    function buildVirtualKeyboard() {
+      const container = document.getElementById("vkKeys");
+      const keys = "QWERTYUIOPASDFGHJKLZXCVBNM0123456789".split("");
+      keys.forEach((ch) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = ch;
+        btn.className = "py-2 bg-white hover:bg-blue-50 border border-slate-300 rounded-lg text-slate-700 transition";
+        btn.onclick = () => {
+          const input = document.getElementById("vkTargetInput");
+          input.value += ch;
+        };
+        container.appendChild(btn);
+      });
+
+      const spaceBtn = document.createElement("button");
+      spaceBtn.type = "button";
+      spaceBtn.textContent = "SPASI";
+      spaceBtn.className = "col-span-2 py-2 bg-white hover:bg-blue-50 border border-slate-300 rounded-lg text-slate-700 transition";
+      spaceBtn.onclick = () => {
+        const input = document.getElementById("vkTargetInput");
+        input.value += " ";
+      };
+      container.appendChild(spaceBtn);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.textContent = "HAPUS";
+      delBtn.className = "col-span-2 py-2 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg text-red-700 transition";
+      delBtn.onclick = () => {
+        const input = document.getElementById("vkTargetInput");
+        input.value = input.value.slice(0, -1);
+      };
+      container.appendChild(delBtn);
+    }
+
+    // --- ANTI-CHEAT & WATERMARK ---
+    function startWatermarkMotion() {
+      clearInterval(watermarkInterval);
+      watermarkInterval = setInterval(() => {
+        const wm = document.getElementById("movingWatermarkText");
+        if (!wm || !examActive || examSubmitted) return;
+        const topPct = Math.floor(Math.random() * 65) + 10;
+        const leftPct = Math.floor(Math.random() * 45) + 5;
+        wm.style.top = `${topPct}%`;
+        wm.style.left = `${leftPct}%`;
+      }, 2200);
+    }
+
+    function setupSecurityListeners() {
+      document.addEventListener("contextmenu", (e) => {
+        if (examActive && !examSubmitted && !e.target.closest("#virtualKeyboardPanel")) {
+          e.preventDefault();
+          recordViolation("Klik kanan diblokir saat ujian.");
+        }
+      });
+
+      ["copy", "cut", "paste"].forEach((evtName) => {
+        document.addEventListener(evtName, (e) => {
+          if (examActive && !examSubmitted) {
+            e.preventDefault();
+            recordViolation(`Upaya ${evtName} terdeteksi.`);
+          }
+        });
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (!examActive || examSubmitted) return;
+        const key = e.key.toLowerCase();
+        const isForbiddenCombo =
+          e.key === "F12" ||
+          (e.ctrlKey && e.shiftKey && ["i", "j", "c"].includes(key)) ||
+          (e.ctrlKey && ["u", "s", "p", "c", "v", "a"].includes(key)) ||
+          (e.metaKey && ["p", "s", "c", "v"].includes(key));
+
+        if (isForbiddenCombo) {
+          e.preventDefault();
+          recordViolation(`Pintasan papan ketik terlarang (${e.key}) terdeteksi.`);
+        }
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (examActive && !examSubmitted && document.hidden) {
+          recordViolation("Tab atau jendela browser ditinggalkan (visibilitychange).");
+        }
+      });
+    }
+
+    function recordViolation(reason) {
+      if (!examActive || examSubmitted) return;
+      strikes++;
+      const logEntry = `[${formatClock(new Date())}] Strike ${strikes}/${MAX_STRIKES}: ${reason}`;
+      securityLogs.push(logEntry);
+
+      const cardBox = document.getElementById("questionCardBox");
+      if (cardBox) cardBox.classList.add("camera-blind-active");
+
+      if (strikes >= MAX_STRIKES) {
+        document.getElementById("securityScreen").classList.add("hidden");
+        document.getElementById("securityScreen").classList.remove("flex");
+        showToast("Batas pelanggaran tercapai. Ujian dikumpulkan otomatis.", "error");
+        submitExam();
+        return;
+      }
+
+      const remaining = MAX_STRIKES - strikes;
+      document.getElementById("securityReason").textContent = reason;
+      document.getElementById("strikeCounter").textContent = `${remaining} / ${MAX_STRIKES}`;
+
+      const overlay = document.getElementById("securityScreen");
+      overlay.classList.remove("hidden");
+      overlay.classList.add("flex");
+      renderIcons();
+    }
+
+    function resumeExam() {
+      const overlay = document.getElementById("securityScreen");
+      overlay.classList.add("hidden");
+      overlay.classList.remove("flex");
+
+      const cardBox = document.getElementById("questionCardBox");
+      if (cardBox) cardBox.classList.remove("camera-blind-active");
+
+      requestFullscreenSafe();
+    }
+
+    // --- SUBMIT & HASIL ---
+    function confirmSubmitExam() {
+      const modal = document.getElementById("submitModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      renderIcons();
+    }
+
+    function closeSubmitModal() {
+      const modal = document.getElementById("submitModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function submitExam() {
+      if (examSubmitted) return;
+      examSubmitted = true;
+      examActive = false;
+      clearInterval(timerInterval);
+      clearInterval(watermarkInterval);
+      closeSubmitModal();
+
+      let correct = 0;
+      examQuestions.forEach((q, idx) => {
+        if (userAnswers[idx] === q.answer) correct++;
+      });
+
+      const total = examQuestions.length;
+      const wrong = total - correct;
+      const score = Math.round((correct / total) * 100);
+      const finishedAt = new Date().toLocaleString("id-ID");
+
+      securityLogs.push(`[${formatClock(new Date())}] Ujian selesai. Skor: ${score}/100.`);
+
+      saveResultRecord({
+        name: studentInfo.name,
+        id: studentInfo.id,
+        subject: studentInfo.subject,
+        correct,
+        wrong,
+        score,
+        strikes,
+        finishedAt,
+        logs: [...securityLogs]
+      });
+
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+
+      document.getElementById("examSection").classList.add("hidden");
+      document.getElementById("roleNav").classList.remove("hidden");
+      document.getElementById("resultSection").classList.remove("hidden");
+
+      document.getElementById("finalScore").textContent = score;
+      document.getElementById("correctCount").textContent = correct;
+      document.getElementById("wrongCount").textContent = wrong;
+
+      const logContainer = document.getElementById("securityLogList");
+      logContainer.innerHTML = securityLogs.map((l) => `<div>${escapeHtml(l)}</div>`).join("");
+      renderIcons();
+    }
+
+    // --- PENYIMPANAN & DASHBOARD ADMIN ---
+    function getSavedResults() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveResultRecord(record) {
+      const list = getSavedResults();
+      list.unshift(record);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    }
+
+    function renderAdminDashboard() {
+      const results = getSavedResults();
+      const totalEl = document.getElementById("statTotalStudents");
+      const avgEl = document.getElementById("statAvgScore");
+      const highEl = document.getElementById("statHighestScore");
+      const lowEl = document.getElementById("statLowestScore");
+
+      if (!totalEl) return;
+
+      if (results.length === 0) {
+        totalEl.textContent = "0";
+        avgEl.textContent = "0";
+        highEl.textContent = "0";
+        lowEl.textContent = "0";
+      } else {
+        const scores = results.map((r) => Number(r.score) || 0);
+        const sum = scores.reduce((a, b) => a + b, 0);
+        totalEl.textContent = results.length;
+        avgEl.textContent = (sum / scores.length).toFixed(1);
+        highEl.textContent = Math.max(...scores);
+        lowEl.textContent = Math.min(...scores);
+      }
+
+      filterAdminTable();
+    }
+
+    function filterAdminTable() {
+      const query = (document.getElementById("searchStudent")?.value || "").trim().toLowerCase();
+      const results = getSavedResults();
+      const filtered = results.filter((r) =>
+        r.name.toLowerCase().includes(query) ||
+        r.id.toLowerCase().includes(query) ||
+        r.subject.toLowerCase().includes(query)
+      );
+
+      const tbody = document.getElementById("adminResultTableBody");
+      const countEl = document.getElementById("recordCount");
+      if (!tbody || !countEl) return;
+
+      countEl.textContent = filtered.length;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">Belum ada data hasil ujian yang sesuai.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((r) => {
+          const origIdx = results.indexOf(r);
+          return `
+            <tr class="hover:bg-slate-50 transition">
+              <td class="p-4">
+                <div class="font-bold text-slate-800">${escapeHtml(r.name)}</div>
+                <div class="text-slate-500 font-mono text-[11px]">${escapeHtml(r.id)}</div>
+              </td>
+              <td class="p-4">${escapeHtml(r.subject)}</td>
+              <td class="p-4 text-center">
+                <span class="text-emerald-600 font-bold">${r.correct}</span> /
+                <span class="text-red-600 font-bold">${r.wrong}</span>
+              </td>
+              <td class="p-4 text-center font-extrabold text-blue-600 text-sm">${r.score}</td>
+              <td class="p-4">
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                  r.strikes > 0 ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700"
+                }">${r.strikes} / ${MAX_STRIKES}</span>
+              </td>
+              <td class="p-4 text-slate-500">${escapeHtml(r.finishedAt)}</td>
+              <td class="p-4 text-center no-print">
+                <button type="button" onclick="deleteResult(${origIdx})" class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-semibold transition">
+                  Hapus
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function deleteResult(index) {
+      const list = getSavedResults();
+      if (index >= 0 && index < list.length) {
+        list.splice(index, 1);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        renderAdminDashboard();
+        showToast("Data peserta dihapus.", "info");
+      }
+    }
+
+    function clearAllData() {
+      if (confirm("Hapus seluruh rekap data hasil ujian?")) {
+        localStorage.removeItem(STORAGE_KEY);
+        renderAdminDashboard();
+        showToast("Seluruh data rekap berhasil direset.", "warning");
+      }
+    }
+
+    function exportToCSV() {
+      const results = getSavedResults();
+      if (results.length === 0) {
+        showToast("Tidak ada data untuk diekspor.", "warning");
+        return;
+      }
+
+      const headers = ["Nama", "NISN/No Ujian", "Mata Pelajaran", "Benar", "Salah", "Nilai", "Pelanggaran", "Waktu Selesai"];
+      const rows = results.map((r) => [
+        r.name,
+        r.id,
+        r.subject,
+        r.correct,
+        r.wrong,
+        r.score,
+        r.strikes,
+        r.finishedAt
+      ]);
+
+      const csvContent =
+        "data:text/csv;charset=utf-8," +
+        [headers, ...rows]
+          .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+          .join("\n");
+
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `rekap_cbt_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("File CSV berhasil diunduh.", "success");
+    }
+
+    function printReport() {
+      document.body.classList.add("admin-printing");
+      window.print();
+      setTimeout(() => document.body.classList.remove("admin-printing"), 500);
+    }
+
+    function formatClock(dateObj) {
+      return dateObj.toTimeString().slice(0, 8);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
